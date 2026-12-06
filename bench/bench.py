@@ -67,16 +67,22 @@ def _provider_config(cloud: bool) -> tuple[str, str, str, str]:
 
 
 def fmt(x: float | None, nd=2) -> str:
+    """Число с nd знаками после точки; None → прочерк «—»."""
     return f"{x:.{nd}f}" if x is not None else "—"
 
 
 def percentile(values: list[float], p: int) -> float:
+    """Перцентиль p выборки методом ближайшего ранга."""
     ordered = sorted(values)
     idx = int(p / 100 * (len(ordered) - 1))
     return ordered[idx]
 
 
 async def measure_request(client: AsyncOpenAI, model: str, messages: list[dict]) -> dict:
+    """Один стриминг-запрос: TTFT, токены/с и число выходных токенов.
+
+    Точное число токенов берётся из usage стрима; без него — оценка по числу чанков.
+    """
     t0 = time.perf_counter()
     ttft_s = None
     chunks = 0
@@ -133,6 +139,7 @@ def _vram_json_gb(out: str) -> float | None:
     data = json.loads(out)
 
     def walk(node):
+        """Рекурсивно ищет в JSON первое значение вида «used vram/memory»."""
         if isinstance(node, dict):
             for key, val in node.items():
                 kl = str(key).lower()
@@ -192,11 +199,13 @@ def probe_memory() -> dict:
 
 
 def load_suite() -> tuple[str, list[str]]:
+    """Системный промпт и формулировки из bench/prompts.json."""
     suite = json.loads((ROOT / "bench" / "prompts.json").read_text(encoding="utf-8"))
     return suite["system"], suite["prompts"]
 
 
 def build_messages(system: str, prompt: str) -> list[dict]:
+    """Диалог для chat completions: system-промпт + одно user-сообщение."""
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": prompt},
@@ -205,6 +214,8 @@ def build_messages(system: str, prompt: str) -> list[dict]:
 
 @dataclass
 class Record:
+    """Один замер: клиент, ход, формулировка, TTFT и скорость генерации."""
+
     client: int
     turn: int
     prompt: str = ""
@@ -215,12 +226,15 @@ class Record:
 
 @dataclass
 class Result:
+    """Накопитель прогона: записи замеров и снимки памяти."""
+
     records: list[Record] = field(default_factory=list)
     memory: list[dict] = field(default_factory=list)
 
 
 async def run_client(client: AsyncOpenAI, model: str, system: str, prompts: list[str],
                      client_id: int, turns: int, result: Result) -> None:
+    """turns ходов от имени одного клиента; каждый замер добавляется в result."""
     for turn in range(1, turns + 1):
         prompt = prompts[(client_id + turn - 1) % len(prompts)]
         rec = Record(client=client_id, turn=turn, prompt=prompt)
@@ -232,6 +246,10 @@ async def run_client(client: AsyncOpenAI, model: str, system: str, prompts: list
 
 
 async def main_async(args: argparse.Namespace) -> int:
+    """Прогон целиком: провайдер из .env, прогрев, замеры, JSON-артефакт и таблица.
+
+    Код возврата: 0 — успех, 1 — провайдер не настроен.
+    """
     base_url, api_key, model, provider_name = _provider_config(args.cloud)
     if not base_url or not model:
         print("нет провайдера в .env: задайте LLM_LOCAL_* (или LLM_CLOUD_* с --cloud)")
@@ -298,6 +316,7 @@ async def main_async(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
+    """Точка входа: разбор CLI-аргументов и запуск асинхронного прогона."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--clients", type=int, default=1)
     parser.add_argument("--turns", type=int, default=2)

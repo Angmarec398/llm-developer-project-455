@@ -12,6 +12,7 @@
 // BACKEND задаёт /config.js стенда из BACKEND_PORT в .env.
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 const log = $('log');
 let sessionId = null;
 let busy = false;
@@ -128,5 +129,11 @@ $('form').onsubmit = e => {
   $('text').value = '';
   send(text);
 };
-$('user').onchange = () => { location.reload(); };
+$('user').onchange = () => {
+  localStorage.setItem('chat.user', $('user').value);
+  location.reload();
+};
+const savedUser = localStorage.getItem('chat.user');
+if (savedUser) $('user').value = savedUser;
 if (sessionId === null) openSession();
+

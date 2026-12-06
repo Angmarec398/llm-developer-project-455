@@ -5,11 +5,11 @@
     LLM_CLOUD_BASE_URL=...   LLM_CLOUD_MODEL=...   LLM_CLOUD_API_KEY=...
     LLM_LOCAL_BASE_URL=...   LLM_LOCAL_MODEL=...   LLM_LOCAL_STACK=llama.cpp
 
-TODO(провайдеры): реализуйте по контракту, который ждёт контур
-(см. вызовы в app/llm.py, app/planner.py, app/main.py, tests/smoke.py):
+Контракт, который ждёт контур (вызовы в app/llm.py, app/main.py,
+tests/smoke.py):
 
   Provider(name, model, client) — cooldown_until, live(), cool_down(),
-    describe() → {"name", "model"} для манифеста прогона батареи (evals/run_evals.py)
+    describe() → {"name", "model"} для манифеста прогона батареи;
     ретраим только 429 / 5xx / таймаут / сетевую ошибку; 400/401/403 —
     ошибка вызова, провайдера не меняем; кулдаун LLM_FAILOVER_COOLDOWN_SEC.
   setup_pool() → список Provider по LLM_PROVIDER_ORDER из .env;
@@ -21,26 +21,43 @@ TODO(провайдеры): реализуйте по контракту, кот
     (dataclasses.replace), 429/5xx → следующий провайдер.
   route_turn(trace_id, message) → track: классификатор трека (малые модели)
     приклеивает ход к провайдеру; при ROUTING_MODE=off не решает.
-
-Подсказки: клиент — AsyncOpenAI(base_url, api_key,
-http_client=httpx.AsyncClient(trust_env=False, timeout=180)).
 """
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import os
+import time
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+
+import httpx
+from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 @dataclass
 class Provider:
+    """Провайдер модели: endpoint, имя модели и состояние кулдауна."""
+
     name: str
     model: str
     client: Any
     cooldown_until: float = 0.0
+
+    def live(self) -> bool:
+        """Провайдер доступен: кулдаун после 429/5xx истёк."""
+        return time.monotonic() >= self.cooldown_until
+
+    def cool_down(self) -> None:
+        """Увести провайдера в кулдаун на LLM_FAILOVER_COOLDOWN_SEC секунд."""
+        cooldown_sec = float(os.environ.get("LLM_FAILOVER_COOLDOWN_SEC", "60"))
+        self.cooldown_until = time.monotonic() + cooldown_sec
+
+    def describe(self) -> dict:
+        """Паспорт провайдера для манифеста прогона батареи (evals/run_evals.py)."""
+        return {"name": self.name, "model": self.model}
 
 
 PROVIDERS: list[Provider] = []
@@ -48,19 +65,60 @@ TRACE_PROVIDERS: dict[str, str] = {}
 
 
 def setup_pool() -> list[Provider]:
-    raise NotImplementedError("TODO(провайдеры)")
+    """Собрать пул из .env по LLM_PROVIDER_ORDER; пустой пул — SystemExit."""
+    global PROVIDERS
+    order = [name.strip() for name in os.environ.get("LLM_PROVIDER_ORDER", "").split(",")
+             if name.strip()]
+    pool: list[Provider] = []
+    for name in order:
+        prefix = f"LLM_{name.upper()}_"
+        base_url = os.environ.get(f"{prefix}BASE_URL", "")
+        model_name = os.environ.get(f"{prefix}MODEL", "")
+        if not base_url or not model_name:
+            continue  # провайдер без LLM_<ИМЯ>_* легально пропускается
+        api_key = os.environ.get(f"{prefix}API_KEY", "") or "none"
+        client = AsyncOpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            http_client=httpx.AsyncClient(trust_env=False, timeout=180),
+        )
+        pool.append(Provider(name=name, model=model_name, client=client))
+    if not pool:
+        raise SystemExit(
+            "пул провайдеров пуст: задайте LLM_<ИМЯ>_BASE_URL и LLM_<ИМЯ>_MODEL в .env")
+    PROVIDERS.clear()
+    PROVIDERS.extend(pool)  # мутируем на месте: импортёры держат ссылку на этот список
+    return PROVIDERS
+
 
 
 def enabled() -> bool:
-    raise NotImplementedError("TODO(провайдеры)")
+    """Пул собран: есть хотя бы один провайдер."""
+    return bool(PROVIDERS)
 
 
 def resolve(trace_id: str, agent_id: str = "") -> Provider:
-    raise NotImplementedError("TODO(провайдеры)")
+    """Провайдер хода: sticky по trace_id, без решения — первый живой."""
+    sticky_name = TRACE_PROVIDERS.get(trace_id)
+    if sticky_name:
+        for provider in PROVIDERS:
+            if provider.name == sticky_name:
+                return provider
+    for provider in PROVIDERS:
+        if provider.live():
+            if trace_id:
+                TRACE_PROVIDERS[trace_id] = provider.name
+            return provider
+    return PROVIDERS[0]  # все в кулдауне: run() поднимет честную ошибку последнего
 
 
 def route_turn(trace_id: str, message: str) -> str:
-    raise NotImplementedError("TODO(малые модели): подключается к inference.router")
+    """Классификатор трека хода; при ROUTING_MODE=off не решает."""
+    if os.environ.get("ROUTING_MODE", "off") == "off":
+        return ""
+    from inference import router
+
+    return router.classify(message)
 
 
 def version_of(provider: Provider) -> str:
@@ -75,5 +133,43 @@ def version_of(provider: Provider) -> str:
     return ""
 
 
+def _retryable(exc: Exception) -> bool:
+    """Ретраим только 429/5xx/таймаут/сетевую ошибку; 400/401/403 — ошибка вызова."""
+    if isinstance(exc, APIStatusError):
+        return exc.status_code == 429 or exc.status_code >= 500
+    return isinstance(exc, (APITimeoutError, APIConnectionError,
+                            httpx.TimeoutException, httpx.TransportError))
+
+
 async def run(agent, run_input, *, trace_id: str = "", agent_id: str = "") -> tuple[Any, Provider]:
-    raise NotImplementedError("TODO(провайдеры)")
+    """Прогон агента через пул: 429/5xx/таймаут — кулдаун и следующий провайдер.
+
+    Модель провайдера подставляется на копии агента (dataclasses.replace);
+    фактический провайдер приклеивается к trace_id — sticky-ход.
+    """
+    from agents import Runner
+    from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
+
+    first = resolve(trace_id, agent_id)
+    candidates = [first] + [provider for provider in PROVIDERS if provider is not first]
+    last_error: Exception | None = None
+    for provider in candidates:
+        if not provider.live():
+            continue
+        chat_model = OpenAIChatCompletionsModel(model=provider.model,
+                                                openai_client=provider.client)
+        agent_on_provider = replace(agent, model=chat_model)
+        try:
+            runner_output = await Runner.run(agent_on_provider, run_input)
+        except Exception as exc:  # noqa: BLE001 — классифицируем в _retryable
+            if not _retryable(exc):
+                raise
+            provider.cool_down()
+            last_error = exc
+            continue
+        if trace_id:
+            TRACE_PROVIDERS[trace_id] = provider.name
+        return runner_output, provider
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("пул провайдеров пуст или весь в кулдауне")

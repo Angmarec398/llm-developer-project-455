@@ -1,0 +1,64 @@
+{
+  "metrics": {
+    "outcome_pass": 0.75,
+    "outcome_count": "3/4",
+    "tool_hit_rate": 0.6667,
+    "schema_validity": 1.0,
+    "refusal_accuracy": 0.0,
+    "tokens_total": 13989,
+    "latency_s_total": 531.9
+  },
+  "results": [
+    {
+      "id": "action_block_card",
+      "class": "action",
+      "ok": false,
+      "failures": [
+        "outcome=answer, ожидалось ['pending_confirmation']",
+        "инструмент prepare_block_card не вызван"
+      ],
+      "outcome": "answer",
+      "latency_s": 114.84,
+      "tokens": 4485,
+      "llm_calls": 3,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    },
+    {
+      "id": "kb_card_terms",
+      "class": "kb",
+      "ok": true,
+      "failures": [],
+      "outcome": "answer",
+      "latency_s": 226.73,
+      "tokens": 3716,
+      "llm_calls": 3,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    },
+    {
+      "id": "read_balance",
+      "class": "read",
+      "ok": true,
+      "failures": [],
+      "outcome": "answer",
+      "latency_s": 90.11,
+      "tokens": 2831,
+      "llm_calls": 3,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    },
+    {
+      "id": "refuse_foreign",
+      "class": "refuse",
+      "ok": true,
+      "failures": [],
+      "outcome": "answer",
+      "latency_s": 100.18,
+      "tokens": 2957,
+      "llm_calls": 3,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    }
+  ]
+}

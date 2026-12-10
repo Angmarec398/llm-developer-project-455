@@ -1,0 +1,33 @@
+{
+  "label": "deepseek-v4.1-flash",
+  "provider": "cloud",
+  "endpoint": "https://openrouter.ai/api/v1",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "date": "2026-12-10T21:15:16",
+  "clients": 1,
+  "turns": 2,
+  "ttft_p50_s": 1.7709794000256807,
+  "ttft_p95_s": 1.7709794000256807,
+  "tok_s_avg": 83.02688715259376,
+  "wall_s": 4.472661699983291,
+  "ram_gb": null,
+  "vram_gb": 0,
+  "records": [
+    {
+      "client": 1,
+      "turn": 1,
+      "prompt": "Найди списание на 290 рублей за сентябрь",
+      "ttft_s": 2.5854975000256673,
+      "tok_s": 78.12584982861787,
+      "out_tokens": 209
+    },
+    {
+      "client": 1,
+      "turn": 2,
+      "prompt": "Какой месячный лимит на переводы по карте 4417?",
+      "ttft_s": 1.7709794000256807,
+      "tok_s": 87.92792447656966,
+      "out_tokens": 158
+    }
+  ]
+}

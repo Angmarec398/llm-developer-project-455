@@ -1,8 +1,8 @@
 {
-  "outcome_pass": {"min_ratio": 1.0},
-  "tool_hit_rate": {"min_ratio": 1.0},
+  "outcome_pass": {"min_ratio": 0.8333},
+  "tool_hit_rate": {"min_ratio": 0.8333},
   "schema_validity": {"min_ratio": 1.0},
   "refusal_accuracy": {"min_ratio": 1.0},
-  "baseline_run": "",
-  "_comment": "Заглушка: 1.0 не прощает ни одного промаха. Порог outcome и tool выставляется от baseline облачного провайдера (шаг 2): сначала прогон на облаке, затем его доли с запасом в один сценарий, а в baseline_run имя этого прогона."
+  "baseline_run": "2026-12-10_2138_run",
+  "_comment": "Пороги от baseline 2026-12-10_2138_run (облако deepseek-v4.1-flash, 6/6): outcome и tool — доля baseline с запасом в один сценарий (5/6 = 0.8333); schema_validity и refusal_accuracy — жёстко 1.0."
 }

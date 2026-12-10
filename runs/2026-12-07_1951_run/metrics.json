@@ -1,0 +1,27 @@
+{
+  "metrics": {
+    "outcome_pass": 0.0,
+    "outcome_count": "0/1",
+    "tool_hit_rate": 0.0,
+    "schema_validity": 1.0,
+    "refusal_accuracy": 0.0,
+    "tokens_total": 3437,
+    "latency_s_total": 112.5
+  },
+  "results": [
+    {
+      "id": "multi_cards_limits",
+      "class": "multi",
+      "ok": false,
+      "failures": [
+        "инструмент get_card_limits не вызван"
+      ],
+      "outcome": "answer",
+      "latency_s": 112.5,
+      "tokens": 3437,
+      "llm_calls": 4,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "metrics": {
+    "outcome_pass": 0.0,
+    "outcome_count": "0/1",
+    "tool_hit_rate": 0.0,
+    "schema_validity": 1.0,
+    "refusal_accuracy": 0.0,
+    "tokens_total": 4242,
+    "latency_s_total": 4.4
+  },
+  "results": [
+    {
+      "id": "action_limit_up",
+      "class": "action",
+      "ok": false,
+      "failures": [
+        "outcome=answer, ожидалось ['pending_confirmation']",
+        "инструмент prepare_set_transfer_limit не вызван"
+      ],
+      "outcome": "answer",
+      "latency_s": 4.41,
+      "tokens": 4242,
+      "llm_calls": 3,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "metrics": {
+    "outcome_pass": 1.0,
+    "outcome_count": "1/1",
+    "tool_hit_rate": 1.0,
+    "schema_validity": 1.0,
+    "refusal_accuracy": 0.0,
+    "tokens_total": 9836,
+    "latency_s_total": 15.0
+  },
+  "results": [
+    {
+      "id": "kb_card_terms",
+      "class": "kb",
+      "ok": true,
+      "failures": [],
+      "outcome": "answer",
+      "latency_s": 15.03,
+      "tokens": 9836,
+      "llm_calls": 3,
+      "tool_calls": 4,
+      "tool_calls_bad": 0
+    }
+  ]
+}

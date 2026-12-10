@@ -10,6 +10,11 @@ TODO(гибрид): check(providers) → {"mode": ok|local_only|cloud_only|none}
 """
 from __future__ import annotations
 
+NONE_NOTICE = (
+    "Сервис временно недоступен: не отвечает ни локальная модель, "
+    "ни облачный провайдер. Ваше обращение зарегистрировано."
+)
+
 
 def check(providers) -> dict:
     raise NotImplementedError("TODO(гибрид)")

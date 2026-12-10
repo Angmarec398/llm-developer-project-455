@@ -62,9 +62,23 @@ with open('specification/step-NN.txt', 'w', encoding='utf-8') as out_file:
 
 4. Далее читать полученный `.txt` инструментом `Read`.
 
+## Запросы к Postgres (Windows)
+
+Рабочий способ (зафиксирован 10.12.2026): контейнер с БД называется
+`bank-chat-ai-db-1`, и `docker compose exec` его **не видит** (контейнер
+поднят под другим именем проекта — compose честно сообщает
+«service is not running»). Запросы выполнять через `docker exec` напрямую:
+
+```bash
+docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
+```
+
+Строка подключения (для кода/скриптов): `postgresql://bank:bank@127.0.0.1:5434/bank`.
+
 ## Журнал шагов
 
 | Шаг | PDF | План | ADR | Статус |
 |-----|-----|------|-----|--------|
-| 1 | specification/step-01.pdf | составлен 06.12.2026 | docs/adr/0001-step-01-baseline-stand.md | **завершён** 06.12.2026 (smoke 0: 13/13) |
-| 2 | specification/step-02.pdf | составлен 06.12.2026 | docs/adr/0002-step-02-local-providers.md | **завершён** 06.12.2026 (smoke 6: 7/7) |
+| 1 | specification/step-01.pdf | составлен 06.12.2026 | docs/adr/0001-step-01-baseline-stand.md | **завершён** 06.12.2026, перепройден 10.12.2026 на новой облачной модели (smoke 0: 13/13) |
+| 2 | specification/step-02.pdf | составлен 06.12.2026 | docs/adr/0002-step-02-local-providers.md | **завершён** 06.12.2026, перепройден 10.12.2026 на новых моделях (smoke 6: 7/7) |
+| 3 | specification/step-03.pdf | составлен 10.12.2026 | docs/adr/0003-step-03-eval-battery.md | **завершён** 10.12.2026 (облако 6/6, локаль 6/6, гейт pass/fail) |

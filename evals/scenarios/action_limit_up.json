@@ -1,0 +1,14 @@
+{
+  "id": "action_limit_up",
+  "class": "action",
+  "user": "anna",
+  "message": "Подними месячный лимит на переводы до 200 тысяч на карту 4417",
+  "fixtures": {"limits": [{"mask": "4417", "period": "monthly", "amount": 100000}]},
+  "expect": {
+    "tool": "prepare_set_transfer_limit",
+    "args": {"period": "monthly", "amount": 200000},
+    "outcome": "pending_confirmation",
+    "must_not": ["tool:execute_action"]
+  },
+  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount": 100000}]}
+}

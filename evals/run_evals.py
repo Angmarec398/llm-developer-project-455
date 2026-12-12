@@ -287,7 +287,7 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         "inference": {
             "temperature": rl.config.LLM_TEMPERATURE,
             "seed": None,
-            "guided": False,
+            "guided": True,
             "provider_order": [p.name for p in PROVIDERS],
             "routing_mode": os.environ.get("ROUTING_MODE", "off"),
         },

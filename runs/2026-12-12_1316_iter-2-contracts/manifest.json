@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-12T13:16:44",
+  "git_rev": "2253174",
+  "battery_version": "61310cf46a84",
+  "provider": {
+    "name": "local",
+    "model": "Qwen3-30B-A3B-Instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "iter-2-contracts",
+  "notes": "Итерация 2: контракт-промпты и сужение набора инструментов actions",
+  "run": "2026-12-12_1316_iter-2-contracts"
+}

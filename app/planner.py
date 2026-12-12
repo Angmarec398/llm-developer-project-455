@@ -6,11 +6,15 @@
 подтверждения и политику прав, а не напрямую.
 """
 from __future__ import annotations
+import os
+import time
 
+from agents.exceptions import ModelBehaviorError
 from pydantic import AliasChoices, BaseModel, Field
 
 READ_AGENTS = ("data", "ops", "kb")
 ACTION_AGENTS = ("actions", "tickets")
+
 
 
 class Step(BaseModel):
@@ -87,6 +91,62 @@ PLANNER_PROMPT = """\
 - агенты не нужны (приветствие) — пустые steps.
 """
 
+def _extract_invalid_plan_text(exc: ModelBehaviorError) -> str:
+    """Извлечь сырой текст неудачного ответа планировщика из деталей ошибки SDK."""
+    run_details = getattr(exc, "run_data", None)
+    responses = getattr(run_details, "raw_responses", None) or []
+    if not responses:
+        return ""
+    for output_item in getattr(responses[-1], "output", None) or []:
+        for part in getattr(output_item, "content", None) or []:
+            text = getattr(part, "text", None)
+            if text:
+                return text
+    return ""
+
+
+async def _repair_plan(run_input: list[dict], exc: ModelBehaviorError, trace_id: str) -> Plan:
+    """Исправить невалидный Plan через guided decoding локальной модели.
+
+    Модель получает схему Plan, текст ошибки валидации и свой прежний ответ;
+    успешный repair записывается в llm_calls.
+    """
+    from core import config, db
+    from inference.guided import _client_config, guided_chat
+    from inference.providers import TRACE_PROVIDERS
+
+    if TRACE_PROVIDERS.get(trace_id) not in (None, "local"):
+        raise exc
+    base_url, _, _stack = _client_config()
+    if not base_url:
+        raise exc
+
+    model_name = os.environ.get("LLM_LOCAL_MODEL", "")
+    repair_messages = [
+        {"role": "system", "content": PLANNER_PROMPT},
+        *run_input,
+        {
+            "role": "user",
+            "content": (
+                "Предыдущий ответ планировщика не прошёл валидацию схемы Plan.\n"
+                f"Ошибка валидации: {str(exc)[:800]}\n"
+                f"Прежний ответ: {_extract_invalid_plan_text(exc)[:1200] or 'пусто'}\n"
+                "Верни исправленный план строго по схеме Plan."
+            ),
+        },
+    ]
+    started = time.perf_counter()
+    parsed_plan = await guided_chat(repair_messages, Plan.model_json_schema())
+    plan = Plan.model_validate(parsed_plan)
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    db.execute(
+        "insert into llm_calls(trace_id, agent, model, provider, model_version,"
+        " input_tokens, output_tokens, latency_ms)"
+        " values (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (trace_id or None, "local:планировщик-repair", model_name, "local", "",
+         0, 0, latency_ms),
+    )
+    return plan
 
 def build_planner():
     """Планировщик — агент со структурированным выходом Plan."""
@@ -120,10 +180,16 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     """Один вызов планировщика → (Plan, история следующего хода).
 
     Провайдера выбирает inference — как и для всех вызовов хода:
-    sticky по trace_id держит ход на одной модели.
+    sticky по trace_id держит ход на одной модели. Если модель вернула
+    невалидный Plan, выполняется один repair-запрос через guided decoding.
     """
     from app.llm import run_logged
 
     run_input = [*history, {"role": "user", "content": message}] if history else message
-    result = await run_logged(planner, run_input, trace_id=trace_id)
+    try:
+        result = await run_logged(planner, run_input, trace_id=trace_id)
+    except ModelBehaviorError as exc:
+        repaired = await _repair_plan(run_input, exc, trace_id)
+        assistant_msg = {"role": "assistant", "content": repaired.model_dump_json()}
+        return repaired, [*run_input, assistant_msg]
     return result.final_output, result.to_input_list()

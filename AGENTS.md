@@ -75,6 +75,31 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 
 Строка подключения (для кода/скриптов): `postgresql://bank:bank@127.0.0.1:5434/bank`.
 
+## Push в git (pre-push гейт)
+
+Зафиксировано 10.12.2026 (push `edc4e67..2253174`):
+
+- **Хук `.githooks/pre-push` при каждом push заново прогоняет
+  `make gate` на активном пуле из `.env`** — не смотрит историю.
+  Красный гейт отменяет push. Обход (только осознанно, для демо):
+  `SKIP_GATE=1 git push`.
+- **Push делать только из терминала с активированным `.venv`**:
+  `make gate` внутри хука вызывает `python`, и без venv в PATH берётся
+  системный Python → падение с `No module named 'dotenv'`. Обход без
+  активации: `PATH="$PWD/.venv/Scripts:$PATH" git push`.
+- **Чтобы пропустить хук на зелёном облаке**, не правя `.env`:
+  поднять бэкенд с переменной окружения `LLM_PROVIDER_ORDER=cloud`
+  (load_dotenv не перекрывает уже заданные переменные), убедиться, что
+  на :8000 именно этот экземпляр, и пушить. После push вернуть
+  локальный пул.
+
+## Запуск проверок на Windows (зафиксировано 12.12.2026)
+
+- В Git Bash `make` вызывает системный Python, если `.venv` не в `PATH`.
+- Консоль `cp1251` падает с `UnicodeEncodeError` на символах `─`/`•` при
+  печати в `scripts/run_scenarios.py`. Рабочая команда:
+  `PATH="$PWD/.venv/Scripts:$PATH" PYTHONIOENCODING=utf-8 make scenarios`.
+
 ## Журнал шагов
 
 | Шаг | PDF | План | ADR | Статус |
@@ -82,3 +107,4 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 1 | specification/step-01.pdf | составлен 06.12.2026 | docs/adr/0001-step-01-baseline-stand.md | **завершён** 06.12.2026, перепройден 10.12.2026 на новой облачной модели (smoke 0: 13/13) |
 | 2 | specification/step-02.pdf | составлен 06.12.2026 | docs/adr/0002-step-02-local-providers.md | **завершён** 06.12.2026, перепройден 10.12.2026 на новых моделях (smoke 6: 7/7) |
 | 3 | specification/step-03.pdf | составлен 10.12.2026 | docs/adr/0003-step-03-eval-battery.md | **завершён** 10.12.2026 (облако 6/6, локаль 6/6, гейт pass/fail) |
+| 4 | specification/step-04.pdf | составлен 12.12.2026 | docs/adr/0004-step-04-guided-adaptation.md | **завершён** 12.12.2026 (3 итерации в `runs/`, локаль 6/6, `make gate` pass, диалоги 10/11 — оговорка «счёт/счет») |

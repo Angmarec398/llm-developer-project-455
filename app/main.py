@@ -22,13 +22,28 @@ from app import orchestrator, permissions, sessions
 from core import config
 
 
+def _ignore_client_resets(loop: asyncio.AbstractEventLoop, context: dict) -> None:
+    """Не печатать WinError 10054: клиент сам разорвал соединение при остановке сервера."""
+    exc = context.get("exception")
+    if isinstance(exc, ConnectionResetError):
+        return
+    loop.default_exception_handler(context)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from inference import setup_pool
 
     providers = setup_pool()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
     config.MODEL_NAME = providers[0].model  # модель по умолчанию для сборки агентов
+
+    asyncio.get_running_loop().set_exception_handler(_ignore_client_resets)
+
     yield
+
+    for provider in providers:
+        await provider.client.close()  # закрыть httpx-клиенты OpenAI
+
 
 
 app = FastAPI(title="bank-chat-ai", lifespan=lifespan)

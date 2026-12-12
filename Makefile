@@ -47,7 +47,7 @@ stand:
 	python stand.py
 
 api:
-	uvicorn app.main:app --host 127.0.0.1 --port $$(python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
+	uvicorn app.main:app --host 127.0.0.1 --port $$(python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning --timeout-graceful-shutdown 5
 
 actions:
 	uvicorn actions.server:app --host 127.0.0.1 --port $$(python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning

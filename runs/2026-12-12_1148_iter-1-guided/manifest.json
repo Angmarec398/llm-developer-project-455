@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-12T11:48:00",
+  "git_rev": "2253174",
+  "battery_version": "61310cf46a84",
+  "provider": {
+    "name": "local",
+    "model": "Qwen3-30B-A3B-Instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "iter-1-guided",
+  "notes": "Итерация 1: guided decoding + repair невалидного Plan",
+  "run": "2026-12-12_1148_iter-1-guided"
+}

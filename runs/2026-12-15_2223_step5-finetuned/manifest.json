@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-15T22:23:01",
+  "git_rev": "ecb0af3",
+  "battery_version": "61310cf46a84",
+  "provider": {
+    "name": "local",
+    "model": "qwen-bank"
+  },
+  "inference": {
+    "temperature": 0.2,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "step5-finetuned",
+  "notes": "",
+  "run": "2026-12-15_2223_step5-finetuned"
+}

@@ -108,3 +108,4 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 2 | specification/step-02.pdf | составлен 06.12.2026 | docs/adr/0002-step-02-local-providers.md | **завершён** 06.12.2026, перепройден 10.12.2026 на новых моделях (smoke 6: 7/7) |
 | 3 | specification/step-03.pdf | составлен 10.12.2026 | docs/adr/0003-step-03-eval-battery.md | **завершён** 10.12.2026 (облако 6/6, локаль 6/6, гейт pass/fail) |
 | 4 | specification/step-04.pdf | составлен 12.12.2026 | docs/adr/0004-step-04-guided-adaptation.md | **завершён** 12.12.2026 (3 итерации в `runs/`, локаль 6/6, `make gate` pass, диалоги 10/11 — оговорка «счёт/счет») |
+| 5 | specification/step-05.pdf | составлен 14.12.2026 | docs/adr/0005-step-05-distillation-dataset.md | **завершён** 16.12.2026 (датасет 125 обуч. + 18 held-out, `smoke 13`: 10/10; прогон `qwen-bank` 2/6 — разбор причин в ADR-0005; baseline восстановлен, гейт pass 6/6) |

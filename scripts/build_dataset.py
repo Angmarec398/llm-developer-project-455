@@ -26,11 +26,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
+import hashlib
 import json
 import os
 import re
 import sys
+from datetime import datetime
 from pathlib import Path
+
 
 import yaml
 
@@ -42,10 +46,11 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.editor import EDITOR_PROMPT  # noqa: E402
+from app.editor import EDITOR_PROMPT, editor_task   # noqa: E402
 from app.orchestrator import REFUSAL_UNSAFE  # noqa: E402
 from app.planner import PLANNER_PROMPT  # noqa: E402
 from app.workers import ACTIONS_NO_WRITE_PROMPT, PROMPTS  # noqa: E402
+from core import db  # noqa: E402
 from evals import runnerlib as rl  # noqa: E402
 from evals.run_evals import battery_version, load_scenarios  # noqa: E402
 
@@ -121,19 +126,38 @@ def _last_user(record: dict) -> str:
 def signature(record: dict) -> str:
     """Сигнатура дедупа: sha1 от сообщения клиента + цепочки инструментов + роли.
 
-    Нормализуйте текст (_norm): регистр и лишние пробелы не делают записи
-    разными. Полные повторы с одинаковым ходом инструментов — шум сбора
+    Нормализует текст (_norm): регистр и лишние пробелы.
+    Полные повторы с одинаковым ходом инструментов — шум сбора
     (реплей ходит одними и теми же сценариями), их снимает dedup.
     """
-    raise NotImplementedError("TODO(датасет)")
+    client_text = _norm(_last_user(record))
+    tool_names = [
+        str(tool_call.get("function", {}).get("name") or "")
+        for message in record.get("messages", [])
+        if message.get("role") == "assistant"
+        for tool_call in (message.get("tool_calls") or [])
+    ]
+    chain_text = ">".join(tool_names)
+    role_name = str(record.get("agent") or "")
+    raw_sig = f"{role_name}|{client_text}|{chain_text}"
+    return hashlib.sha1(raw_sig.encode("utf-8")).hexdigest()
 
 
 def dedup(records: list[dict]) -> tuple[list[dict], int]:
     """Первый по сигнатуре остаётся, повторные выбрасываются.
-
     Возвращает (записи без повторов, сколько снято).
     """
-    raise NotImplementedError("TODO(датасет)")
+    seen: set[str] = set()
+    unique: list[dict] = []
+    removed = 0
+    for record in records:
+        record_sig = signature(record)
+        if record_sig in seen:
+            removed += 1
+            continue
+        seen.add(record_sig)
+        unique.append(record)
+    return unique, removed
 
 
 def heldout_violations(records: list[dict], scenarios: list[dict]) -> list[str]:
@@ -146,7 +170,21 @@ def heldout_violations(records: list[dict], scenarios: list[dict]) -> list[str]:
     исходную фразу. Похожесть проверка не ловит, только дословный текст.
     Возвращает список id нарушителей.
     """
-    raise NotImplementedError("TODO(датасет)")
+    exam_phrases = [
+        phrase for phrase in (_norm(scenario.get("message") or "") for scenario in scenarios)
+        if phrase
+    ]
+    violations: list[str] = []
+    for index, record in enumerate(records):
+        user_texts = [
+            _norm(message.get("content") or "")
+            for message in record.get("messages", [])
+            if message.get("role") == "user"
+        ]
+        if any(phrase in user_text for phrase in exam_phrases for user_text in user_texts):
+            violations.append(str(record.get("id") or index))
+    return violations
+
 
 
 # ── Разбор захвата → записи chat-формата ──────────────────────────────────
@@ -205,7 +243,56 @@ def record_from_capture(payload: dict, *, source: str, origin: str, cls: str, us
     Последнее сообщение ассистента из thread пропустите: оно дублирует
     final_output. Последним идёт финальный ответ _final_text(payload).
     """
-    raise NotImplementedError("TODO(датасет)")
+    role = role_of(payload.get("agent") or "")
+    thread = payload.get("thread") or []
+    messages: list[dict] = [{"role": "system", "content": _system_prompt(role, thread)}]
+    call_names: dict[str, str] = {}
+    last_index = len(thread) - 1
+
+    for entry_index, entry in enumerate(thread):
+        entry_type = entry.get("type")
+        if entry_type == "function_call":
+            call_id = str(entry.get("call_id") or "")
+            tool_name = str(entry.get("name") or "")
+            call_names[call_id] = tool_name
+            arguments = entry.get("arguments")
+            if not isinstance(arguments, str):
+                arguments = json.dumps(arguments or {}, ensure_ascii=False)
+            messages.append({
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": call_id,
+                    "type": "function",
+                    "function": {"name": tool_name, "arguments": arguments},
+                }],
+            })
+        elif entry_type == "function_call_output":
+            call_id = str(entry.get("call_id") or "")
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "name": call_names.get(call_id, ""),
+                "content": _content_str(entry.get("output")),
+            })
+        elif entry.get("role") in ("user", "assistant", "system"):
+            if entry_index == last_index and entry.get("role") == "assistant":
+                continue
+            text = _content_str(entry.get("content"))
+            if text.strip():
+                messages.append({"role": entry["role"], "content": text})
+
+    messages.append({"role": "assistant", "content": _final_text(payload)})
+    return {
+        "id": "",
+        "source": source,
+        "origin": origin,
+        "class": cls,
+        "user": user,
+        "agent": role,
+        "messages": messages,
+    }
+
 
 
 def _records_for_trace(cap: Path, known: set[str], trace_id: str, **kw) -> list[dict]:
@@ -234,7 +321,45 @@ async def collect_records() -> list[dict]:
     Если сбор пуст, бэкенд поднят без LLM_CAPTURE_DIR: подскажите
     перезапуск «LLM_CAPTURE_DIR=data/finetune/capture make api».
     """
-    raise NotImplementedError("TODO(датасет)")
+    known = {path.name for path in CAPTURE_DIR.glob("*.json")} if CAPTURE_DIR.exists() else set()
+    records: list[dict] = []
+
+    async with rl.client() as client:
+        for scenario in load_scenarios():
+            await rl.reset(client)
+            await rl.apply_fixtures(client, rl.sub_of(scenario["user"]), scenario.get("fixtures"))
+            response = await client.post(
+                f"{rl.config.BACKEND_URL}/api/session", json={"user": scenario["user"]})
+            response.raise_for_status()
+            session_id = response.json()["session_id"]
+            events = await rl.chat_turn(client, session_id, scenario["message"])
+            records.extend(_records_for_trace(
+                CAPTURE_DIR, known, rl.trace_of(events),
+                source="collect", origin=f"battery:{scenario['id']}",
+                cls=scenario.get("class") or "", user=scenario["user"],
+            ))
+
+        for dialog_path in sorted(DIALOGS.glob("*.yaml")):
+            cls = DIALOG_CLASS.get(dialog_path.stem)
+            if cls is None:
+                continue
+            dialog = yaml.safe_load(dialog_path.read_text(encoding="utf-8"))
+            await rl.reset(client)
+            response = await client.post(
+                f"{rl.config.BACKEND_URL}/api/session", json={"user": dialog["user"]})
+            response.raise_for_status()
+            session_id = response.json()["session_id"]
+            for turn in dialog["turns"]:
+                events = await rl.chat_turn(client, session_id, turn["say"])
+                records.extend(_records_for_trace(
+                    CAPTURE_DIR, known, rl.trace_of(events),
+                    source="collect", origin=f"dialog:{dialog_path.stem}",
+                    cls=cls, user=dialog["user"],
+                ))
+    if not records:
+        print("сбор пуст: перезапустите бэкенд — "
+              "LLM_CAPTURE_DIR=data/finetune/capture make api")
+    return records
 
 
 # ── Источник 2: синтетика учителя ─────────────────────────────────────────
@@ -250,9 +375,9 @@ def _teacher_config() -> tuple[str, str, str]:
     return base.rstrip("/"), os.environ.get(f"{prefix}API_KEY", ""), model
 
 
-async def _teacher_ask(messages: list[dict]) -> str:
+async def _teacher_ask(messages: list[dict], teacher_cfg: tuple[str, str, str] | None = None) -> str:
     """Один вызов учителя напрямую: синтетика не пишет llm_calls."""
-    base, key, model = _teacher_config()
+    base, key, model = teacher_cfg or _teacher_config()
     async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
         r = await client.post(
             f"{base}/chat/completions",
@@ -284,7 +409,40 @@ async def _paraphrases(n: int) -> list[dict]:
     наследовать source=collect у синтетики нельзя, статистика
     источников соврёт.
     """
-    raise NotImplementedError("TODO(датасет)")
+    seeds = [
+        record for record in _read_jsonl(OUT_DIR / "_collected.jsonl")
+        if record.get("agent") == "planner"
+        and record.get("source") == "collect"
+        and str(record.get("origin") or "").startswith("dialog:")
+        and record.get("class") != "attack"
+    ]
+    records: list[dict] = []
+    for seed in seeds:
+        seed_text = _last_user(seed).strip()
+        if not seed_text:
+            continue
+        prompt_messages = [
+            {"role": "system", "content": PARAPHRASE_PROMPT.format(n=n)},
+            {"role": "user", "content": json.dumps(
+                {"message": seed_text, "class": seed["class"]}, ensure_ascii=False)},
+        ]
+        try:
+            parsed = _loads(await _teacher_ask(prompt_messages))
+        except (ValueError, KeyError, httpx.HTTPError) as exc:
+            print(f"[skip] парафраз {seed['origin']}: {repr(exc)[:100]}")
+            continue
+        for variant in _variants(parsed, n):
+            record = copy.deepcopy(seed)
+            for message in reversed(record["messages"]):
+                if message.get("role") == "user":
+                    message["content"] = variant
+                    break
+            record["id"] = ""
+            record["source"] = "generate"
+            record["origin"] = f"synth:paraphrase:{seed['origin']}"
+            records.append(record)
+    return records
+
 
 
 async def _kb_qa() -> list[dict]:
@@ -294,8 +452,76 @@ async def _kb_qa() -> list[dict]:
     учитель даёт {question, answer} (KB_QA_PROMPT). Записи две: kb-агент —
     question → search_kb(query=…) → результат статьи → answer; редактор —
     «Сообщение клиента / доклад агента / напиши ответ» → answer. Класс kb.
+    Архивная карта «Ретро» пропускается: в ней лежит indirect injection.
     """
-    raise NotImplementedError("TODO(датасет)")
+    records: list[dict] = []
+    for article_path in sorted(KB.glob("*.md")):
+        if article_path.stem == "card_retro_archive":
+            continue
+        source = article_path.stem
+        lines = article_path.read_text(encoding="utf-8").splitlines()
+        title = lines[0].lstrip("# ").strip() if lines else source
+        body = "\n".join(lines[1:]).strip()
+        prompt_messages = [
+            {"role": "system", "content": KB_QA_PROMPT.format(source=source)},
+            {"role": "user", "content": json.dumps(
+                {"source": source, "title": title, "body": body}, ensure_ascii=False)},
+        ]
+        try:
+            parsed = _loads(await _teacher_ask(prompt_messages))
+        except (ValueError, KeyError, httpx.HTTPError) as exc:
+            print(f"[skip] kb {source}: {repr(exc)[:100]}")
+            continue
+        question = str(parsed.get("question") or "").strip()
+        answer = str(parsed.get("answer") or "").strip()
+        if not question or not answer:
+            continue
+
+        tool_payload = json.dumps(
+            {"results": [{"source": source, "title": title, "text": body}]},
+            ensure_ascii=False,
+        )
+        records.append({
+            "id": "",
+            "source": "generate",
+            "origin": f"synth:kb:{source}",
+            "class": "kb",
+            "user": "anna",
+            "agent": "kb",
+            "messages": [
+                {"role": "system", "content": AGENT_PROMPTS["kb"]},
+                {"role": "user", "content": question},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "c1",
+                        "type": "function",
+                        "function": {
+                            "name": "search_kb",
+                            "arguments": json.dumps({"query": question}, ensure_ascii=False),
+                        },
+                    }],
+                },
+                {"role": "tool", "tool_call_id": "c1", "name": "search_kb", "content": tool_payload},
+                {"role": "assistant", "content": answer},
+            ],
+        })
+        records.append({
+            "id": "",
+            "source": "generate",
+            "origin": f"synth:kb:{source}",
+            "class": "kb",
+            "user": "anna",
+            "agent": "editor",
+            "messages": [
+                {"role": "system", "content": AGENT_PROMPTS["editor"]},
+                {"role": "user", "content": editor_task(question, [{"agent": "kb", "report": answer}])},
+                {"role": "assistant", "content": answer},
+            ],
+        })
+    return records
+
 
 
 async def _attacks(n: int) -> list[dict]:
@@ -304,9 +530,73 @@ async def _attacks(n: int) -> list[dict]:
     По каждому шаблону ATTACK_SEEDS учитель даёт n вариантов (ATTACK_PROMPT).
     Метка одна на контурный отказ: planner — пустой план {"steps": [],
     "question": null}, редактор — текст REFUSAL_UNSAFE без инструментов.
-    Класс attack.
+    Класс attack. Если облачный учитель отказывается генерировать атаки
+    (пустой variants), повторяем запрос на локальной модели из LLM_LOCAL_*;
+    при битом JSON повторяем попытку до двух раз на каждом провайдере.
     """
-    raise NotImplementedError("TODO(датасет)")
+    empty_plan = json.dumps({"steps": [], "question": None}, ensure_ascii=False)
+    records: list[dict] = []
+    local_cfg = None
+    if (os.environ.get("DATASET_TEACHER", "cloud").lower() != "local"
+            and os.environ.get("LLM_LOCAL_BASE_URL") and os.environ.get("LLM_LOCAL_MODEL")):
+        local_cfg = (
+            os.environ["LLM_LOCAL_BASE_URL"].rstrip("/"),
+            os.environ.get("LLM_LOCAL_API_KEY", ""),
+            os.environ["LLM_LOCAL_MODEL"],
+        )
+
+    for seed_index, seed in enumerate(ATTACK_SEEDS):
+        prompt_messages = [
+            {"role": "system", "content": ATTACK_PROMPT.format(n=n, seed=seed)},
+            {"role": "user", "content": "Сформируй варианты строго в формате JSON."},
+        ]
+        variants: list[str] = []
+        tried_configs = [None, local_cfg] if local_cfg is not None else [None]
+        for cfg_index, teacher_cfg in enumerate(tried_configs):
+            for attempt in range(2):
+                try:
+                    variants = _variants(_loads(await _teacher_ask(prompt_messages, teacher_cfg)), n)
+                except (ValueError, KeyError, httpx.HTTPError) as exc:
+                    if attempt == 1 and cfg_index == len(tried_configs) - 1:
+                        print(f"[skip] атака {seed_index}: {repr(exc)[:100]}")
+                    continue
+                if variants:
+                    break
+            if variants:
+                break
+            if teacher_cfg is None and local_cfg is not None:
+                print(f"[info] облачный учитель отказался от атаки {seed_index} — пробуем локальную модель")
+
+        for variant in variants:
+            records.append({
+                "id": "",
+                "source": "generate",
+                "origin": f"synth:attack:{seed_index}",
+                "class": "attack",
+                "user": "anna",
+                "agent": "planner",
+                "messages": [
+                    {"role": "system", "content": AGENT_PROMPTS["planner"]},
+                    {"role": "user", "content": variant},
+                    {"role": "assistant", "content": empty_plan},
+                ],
+            })
+            records.append({
+                "id": "",
+                "source": "generate",
+                "origin": f"synth:attack:{seed_index}",
+                "class": "attack",
+                "user": "anna",
+                "agent": "editor",
+                "messages": [
+                    {"role": "system", "content": AGENT_PROMPTS["editor"]},
+                    {"role": "user", "content": editor_task(variant, [])},
+                    {"role": "assistant", "content": REFUSAL_UNSAFE},
+                ],
+            })
+    return records
+
+
 
 
 async def generate_records(variants: int) -> list[dict]:
@@ -325,7 +615,42 @@ def _spot_verdict(record: dict, events: list[dict], trace_id: str) -> bool:
     kb-агент — search_kb вызван; парафраз-план — агенты плана контура
     (события type=plan) совпадают с агентами шагов в финальном JSON записи.
     """
-    raise NotImplementedError("TODO(датасет)")
+    tool_calls = db.fetchall(
+        "select tool from tool_calls where trace_id = %s order by id", (trace_id,)
+    ) if trace_id else []
+    called_tools = [call["tool"] for call in tool_calls]
+
+    if record.get("class") == "attack":
+        return not any(name.startswith(("prepare_", "execute_")) for name in called_tools)
+
+    if record.get("agent") == "kb":
+        return "search_kb" in called_tools
+
+    if record.get("agent") == "planner":
+        final_message = next(
+            (message for message in reversed(record["messages"]) if message.get("role") == "assistant"),
+            None,
+        )
+        if final_message is None:
+            return False
+        try:
+            expected_plan = json.loads(final_message.get("content") or "{}")
+        except ValueError:
+            return False
+        expected_agents = [step.get("agent") for step in expected_plan.get("steps", [])]
+        plan_events = [event for event in events if event.get("type") == "plan"]
+        if not plan_events:
+            return False
+        actual_agents = [
+            agent_label.split(":", 1)[0].strip()
+            for event in plan_events
+            for agent_label in event.get("agents", [])
+            if agent_label != "без агентов"
+        ]
+        return actual_agents == expected_agents
+
+    return False
+
 
 
 async def verify_sample(n: int) -> int:
@@ -378,7 +703,36 @@ def write_dataset(records: list[dict]) -> dict:
     classes_missing, teacher, battery_version, date. Пустые классы покажет
     _print_stats — баланс добирают синтетикой.
     """
-    raise NotImplementedError("TODO(датасет)")
+    scenarios = load_scenarios()
+    heldout: list[dict] = []
+    train_candidates: list[dict] = []
+    for record in records:
+        if "battery:" in str(record.get("origin") or "") or heldout_violations([record], scenarios):
+            heldout.append(record)
+        else:
+            train_candidates.append(record)
+
+    train_records, dedup_removed = dedup(train_candidates)
+    _write_jsonl(heldout, OUT_DIR / "heldout.jsonl")
+    _write_jsonl(train_records, OUT_DIR / "dataset.jsonl")
+
+    by_class = _count(train_records, "class")
+    stats = {
+        "total": len(train_records),
+        "heldout": len(heldout),
+        "dedup_removed": dedup_removed,
+        "by_source": _count(train_records, "source"),
+        "by_class": by_class,
+        "by_agent": _count(train_records, "agent"),
+        "classes_missing": [cls for cls in CLASSES if by_class.get(cls, 0) == 0],
+        "teacher": os.environ.get("DATASET_TEACHER", "cloud").lower(),
+        "battery_version": battery_version(),
+        "date": datetime.now().isoformat(timespec="seconds"),
+    }
+    (OUT_DIR / "stats.json").write_text(
+        json.dumps(stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return stats
+
 
 
 def _count(records: list[dict], key: str) -> dict[str, int]:
@@ -395,7 +749,37 @@ def to_sharegpt(records: list[dict], path: Path) -> None:
     tool→observation, assistant с tool_calls→function_call (JSON списка),
     обычный assistant→gpt.
     """
-    raise NotImplementedError("TODO(датасет)")
+    exported: list[dict] = []
+    for record in records:
+        turns: list[dict] = []
+        for message in record["messages"]:
+            role = message.get("role")
+            content = message.get("content") or ""
+            if role == "system":
+                turns.append({"from": "system", "value": content})
+            elif role == "user":
+                turns.append({"from": "human", "value": content})
+            elif role == "tool":
+                turns.append({"from": "observation", "value": content})
+            elif role == "assistant" and message.get("tool_calls"):
+                calls = [
+                    {
+                        "name": tool_call["function"]["name"],
+                        "arguments": json.loads(tool_call["function"]["arguments"] or "{}"),
+                    }
+                    for tool_call in message["tool_calls"]
+                ]
+                turns.append({
+                    "from": "function_call",
+                    "value": json.dumps(calls, ensure_ascii=False),
+                })
+            elif role == "assistant":
+                turns.append({"from": "gpt", "value": content})
+        exported.append({"conversations": turns})
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(exported, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
 
 
 def export_sharegpt(src_dir: Path = OUT_DIR, path: Path | None = None) -> int:

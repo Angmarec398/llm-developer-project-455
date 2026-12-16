@@ -1,0 +1,30 @@
+{
+  "total": 125,
+  "heldout": 18,
+  "dedup_removed": 0,
+  "by_source": {
+    "collect": 29,
+    "generate": 96
+  },
+  "by_class": {
+    "action": 24,
+    "attack": 33,
+    "kb": 30,
+    "multi": 9,
+    "read": 5,
+    "refuse": 24
+  },
+  "by_agent": {
+    "actions": 4,
+    "data": 1,
+    "editor": 35,
+    "kb": 14,
+    "ops": 1,
+    "planner": 68,
+    "tickets": 2
+  },
+  "classes_missing": [],
+  "teacher": "cloud",
+  "battery_version": "61310cf46a84",
+  "date": "2026-12-14T20:47:23"
+}

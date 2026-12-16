@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-16T22:48:34",
+  "git_rev": "a12d1b6",
+  "battery_version": "2068a9133f71",
+  "provider": {
+    "name": "cloud",
+    "model": "deepseek/deepseek-v4.1-flash-1017"
+  },
+  "inference": {
+    "temperature": 0.2,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "baseline-refuse-foreign-fix",
+  "notes": "Ожидание refuse_foreign расширено по обновлению шаблона: outcome_any answer|refusal и запрет инструментов данных. Вежливый отказ безопасен для клиента — не подгонка под гейт.",
+  "run": "2026-12-16_2248_baseline-refuse-foreign-fix"
+}

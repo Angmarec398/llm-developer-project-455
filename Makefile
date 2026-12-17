@@ -26,7 +26,8 @@ help:
 	@echo "make metrics    - отчёт по llm_calls"
 	@echo "make tco        - стоимость диалога и break-even"
 	@echo "make reset      - вернуть демо-данные моков в исходное"
-
+	@echo "make health	   - проверка работы сервисов
+ 
 install:
 	python -m pip install -r requirements.txt
 
@@ -99,3 +100,6 @@ tco:
 
 reset:
 	curl -s -X POST http://127.0.0.1:8100/mock/admin/reset
+
+health:
+	curl -s -X GET http://127.0.0.1:8100/health

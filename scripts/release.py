@@ -28,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core import config  # noqa: E402,F401  — загружает .env, как у бэкенда
+from evals.gate import check_thresholds  # noqa: E402
 VERSIONS_FILE = ROOT / "versions.json"
 RUNS_LAST = ROOT / "runs" / "last"
 
@@ -60,15 +61,53 @@ def run_of_last() -> str:
 def run_is_green_and_current() -> tuple[bool, str]:
     """runs/last зелёный и снят на текущем git rev?
 
-    TODO(выпуск): прочитайте runs/last/manifest.json и runs/last/metrics.json.
-    Верните (False, причина), если файлов нет, они не читаются, git_rev
-    манифеста не равен git_rev(), в metrics нет outcome_pass или прогон
-    не прошёл гейт. Гейт уже написан: evals.gate.check_thresholds(RUNS_LAST)
-    возвращает verdict pass или fail и строки с упавшими метриками. Иначе
-    (True, строка с outcome_pass). Причина печатается студенту, поэтому
-    она называет, что сделать дальше.
+    Возвращает (False, причина), если manifest.json или metrics.json нет,
+    они не читаются, git_rev манифеста не равен HEAD, в метриках нет
+    outcome_pass или гейт check_thresholds вернул fail. Причина называет,
+    что сделать дальше. Успех — (True, строка с outcome_pass).
     """
-    raise NotImplementedError("TODO(выпуск)")
+    manifest_path = RUNS_LAST / "manifest.json"
+    metrics_path = RUNS_LAST / "metrics.json"
+    if not manifest_path.exists() or not metrics_path.exists():
+        return False, "runs/last не найден — прогоните батарею: make eval"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        metrics_payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return False, (
+            f"runs/last не читается ({exc}) — перезапустите батарею: make eval"
+        )
+    if not isinstance(manifest, dict) or not isinstance(metrics_payload, dict):
+        return False, "runs/last имеет неожидаемый формат — перезапустите батарею: make eval"
+
+    manifest_rev = str(manifest.get("git_rev", ""))
+    current_rev = git_rev()
+    if manifest_rev != current_rev:
+        return False, (
+            f"runs/last снят на rev {manifest_rev or '?'}, а HEAD {current_rev} — "
+            "прогоните батарею заново: make eval"
+        )
+
+    metrics = metrics_payload.get("metrics") or {}
+    if not isinstance(metrics, dict) or "outcome_pass" not in metrics:
+        return False, (
+            "в runs/last/metrics.json нет outcome_pass — прогоните батарею: make eval"
+        )
+
+    verdict = check_thresholds(RUNS_LAST)
+    if verdict["verdict"] != "pass":
+        failed_lines = [line for line in verdict["lines"] if line.startswith("FAIL")]
+        failed_text = "; ".join(failed_lines) or "порог не пройден"
+        return False, (
+            f"runs/last красный по гейту: {failed_text} — "
+            "исправьте и прогоните батарею: make eval"
+        )
+
+    outcome_text = str(metrics["outcome_pass"])
+    outcome_count = metrics.get("outcome_count")
+    if outcome_count:
+        outcome_text += f" ({outcome_count})"
+    return True, f"runs/last зелёный на rev {current_rev}: outcome_pass={outcome_text}"
 
 
 def local_run_problem() -> str:
@@ -86,8 +125,12 @@ def local_run_problem() -> str:
 
 
 def sha256_of(path: Path) -> str:
-    """TODO(выпуск): sha256 файла в hex, чтение кусками, GGUF весит гигабайты."""
-    raise NotImplementedError("TODO(выпуск)")
+    """sha256 файла в hex; чтение кусками, GGUF весит гигабайты."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as model_file:
+        for block in iter(lambda: model_file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def main() -> None:

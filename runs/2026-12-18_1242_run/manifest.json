@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-18T12:42:52",
+  "git_rev": "0b4e4f1",
+  "battery_version": "2068a9133f71",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-30b-a3b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.2,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": "",
+  "run": "2026-12-18_1242_run"
+}

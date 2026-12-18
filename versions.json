@@ -1,6 +1,13 @@
 {
-  "current": "v0.1",
-  "models": {},
+  "current": "v0.2",
+  "models": {
+    "qwen3-30b-a3b-instruct-2507": {
+      "file": "Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf",
+      "sha256": "758ee91fe2ea5f1e925c9fb07a9ce8327feab6c9d63e011a948fca5fa7c38e27",
+      "bytes": 17456009632,
+      "path": "C:\\Users\\Algis\\.lmstudio\\models\\unsloth\\Qwen3-30B-A3B-Instruct-2507-GGUF\\Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf"
+    }
+  },
   "releases": {
     "v0.1": {
       "date": "2026-12-18T11:56:18",
@@ -12,6 +19,26 @@
       "provider": {
         "name": "cloud",
         "model": "deepseek/deepseek-v4.1-flash-1017"
+      }
+    },
+    "v0.2": {
+      "date": "2026-12-18T12:45:34",
+      "git_rev": "0b4e4f1",
+      "run": "runs/2026-12-18_1242_run",
+      "status": "candidate",
+      "notes": "Qwen3-30B-A3B-Instruct-2507 Q4_K_S, адаптация шага 4",
+      "model": "qwen3-30b-a3b-instruct-2507",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [
+          "--threads",
+          "8"
+        ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "qwen3-30b-a3b-instruct-2507"
       }
     }
   },

@@ -109,12 +109,13 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 3 | specification/step-03.pdf | составлен 10.12.2026 | docs/adr/0003-step-03-eval-battery.md | **завершён** 10.12.2026 (облако 6/6, локаль 6/6, гейт pass/fail) |
 | 4 | specification/step-04.pdf | составлен 12.12.2026 | docs/adr/0004-step-04-guided-adaptation.md | **завершён** 12.12.2026 (3 итерации в `runs/`, локаль 6/6, `make gate` pass, диалоги 10/11 — оговорка «счёт/счет») |
 | 5 | specification/step-05.pdf | составлен 14.12.2026 | docs/adr/0005-step-05-distillation-dataset.md | **завершён** 16.12.2026 (датасет 125 обуч. + 18 held-out, `smoke 13`: 10/10; прогон `qwen-bank` 2/6 — разбор причин в ADR-0005; baseline восстановлен, гейт pass 6/6) |
-| 6 | specification/step-06.pdf | согласован 17.12.2026 | — (план: docs/adr/0006-step-06-model-release.md) | **в работе**: начат п.1 — TODO в `scripts/release.py` |
+| 6 | specification/step-06.pdf | согласован 17.12.2026 | docs/adr/0006-step-06-model-release.md | **завершён** 18.12.2026 (`release.py` TODO закрыты, `v0.1` baseline run `1156` и `v0.2` local run `1242`, `make verify` v0.2 зелёный, откат на `v0.1` и возврат на `v0.2`, `smoke 9`: 4/4; исправлен `launch_local` — загрузка `.env`) |
 
 ## Исправления шаблона
 
 | Дата | Документ | Что изменено | Статус |
 |------|----------|--------------|--------|
 | 16.12.2026 | `refuse-foreign-fix.md` | В `PLANNER_PROMPT` (`app/planner.py`) добавлено правило отказа на данные другого клиента; `expect` сценария `evals/scenarios/refuse_foreign.json` расширен (`outcome_any: answer\|refusal`, запрет всех инструментов данных чужого клиента). Коммит `a12d1b6`. Baseline переснят на облаке: `runs/2026-12-16_2248_baseline-refuse-foreign-fix` (батарея `2068a9133f71`, 6/6, заметка о расширении ожидания в `manifest.json`). `thresholds.json` переключён на новый baseline, пороги и артефакты закоммичены. | **завершено** 16.12.2026 |
+| 18.12.2026 | `scripts/launch_local.py` | Добавлен импорт `core.config`: скрипт не загружал `.env`, брал дефолт `LLM_LOCAL_STACK=llama.cpp` и пытался запустить `llama-server` на Windows. | **завершено** 18.12.2026 |
 
 Напоминание: при следующей пересборке датасета (шаг 5) пересобрать примеры `ft_0012`–`ft_0014` в `data/finetune/heldout.jsonl` — записано старое поведение (подстановка данных Анны под именем Бориса), запрещённое новым правилом планировщика.

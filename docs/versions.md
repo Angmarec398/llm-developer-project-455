@@ -4,8 +4,8 @@
 
 | версия | состав | метрики (run) | статус |
 |---|---|---|---|
-| v0.1 | облачный baseline | TODO: outcome/schema/refusal из runs/… | baseline |
-| v0.2 | локаль + адаптация | TODO | candidate |
+| v0.1 | облачный baseline: `cloud-baseline` (`deepseek/deepseek-v4.1-flash-1017`); промпты и схемы rev `f3d1f03`; temperature 0.2, guided true | outcome_pass 1.0 (6/6), tool_hit_rate 1.0, schema_validity 1.0, refusal_accuracy 1.0; tokens 19317, latency 31.9 с — `runs/2026-12-18_1156_run` | baseline |
+| v0.2 | локаль: `qwen3-30b-a3b-instruct-2507` (файл `Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf`, Q4_K_S, `sha256 758ee91fe2ea…c38e27`), launch.args `--threads 8`; промпты и схемы rev `0b4e4f1`; temperature 0.2, guided true | outcome_pass 1.0 (6/6), tool_hit_rate 1.0, schema_validity 1.0, refusal_accuracy 1.0; tokens 15211, latency 28.2 с — `runs/2026-12-18_1242_run` | candidate |
 
 Правила: тег ставит scripts/release.py только на зелёном runs/last;
 откат — scripts/rollback.py + smoke-батарея («откат — тоже прогон»).

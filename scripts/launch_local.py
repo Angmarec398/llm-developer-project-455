@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from core import config  # noqa: E402,F401  — загружает .env, как у бэкенда
 
 try:
     import httpx2 as httpx

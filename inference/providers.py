@@ -85,6 +85,9 @@ def setup_pool() -> list[Provider]:
             api_key=api_key,
             http_client=httpx.AsyncClient(trust_env=False, timeout=180),
         )
+        if name == "cloud" and os.environ.get("ANONYMIZE_CLOUD", "1").strip() != "0":
+            from inference.anonymizer import MaskedAsyncOpenAI
+            client = MaskedAsyncOpenAI(client)
         pool.append(Provider(name=name, model=model_name, client=client))
     if not pool:
         raise SystemExit(

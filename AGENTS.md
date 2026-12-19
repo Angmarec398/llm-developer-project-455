@@ -42,7 +42,7 @@
 
 ## Чтение PDF
 
-Рабочий способ (проверен на step-01.pdf, 06.12.2026; повторно на step-06.pdf, 17.12.2026; на step-07.pdf, 19.12.2026):
+Рабочий способ (проверен на step-01.pdf, 06.12.2026; повторно на step-06.pdf, 17.12.2026; на step-07.pdf, 19.12.2026; на step-08.pdf, 19.12.2026):
 
 1. Инструмент `Read` PDF не читает («not readable as UTF-8»).
 2. В `.venv` установлен `pypdf` (`pip install pypdf`, уже установлен — повторно не ставить).
@@ -111,6 +111,7 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 5 | specification/step-05.pdf | составлен 14.12.2026 | docs/adr/0005-step-05-distillation-dataset.md | **завершён** 16.12.2026 (датасет 125 обуч. + 18 held-out, `smoke 13`: 10/10; прогон `qwen-bank` 2/6 — разбор причин в ADR-0005; baseline восстановлен, гейт pass 6/6) |
 | 6 | specification/step-06.pdf | согласован 17.12.2026 | docs/adr/0006-step-06-model-release.md | **завершён** 18.12.2026 (`release.py` TODO закрыты, `v0.1` baseline run `1156` и `v0.2` local run `1242`, `make verify` v0.2 зелёный, откат на `v0.1` и возврат на `v0.2`, `smoke 9`: 4/4; исправлен `launch_local` — загрузка `.env`) |
 | 7 | specification/step-07.pdf | согласован 19.12.2026 | docs/adr/0007-step-07-router.md | **завершён** 19.12.2026 (`router.py`: rule + prompt через guided, `route_turn`: sticky по `trace_id`, local/cloud по треку; 9 сценариев с `expect.track`, батарея `74f9590efef8`; rule 7/9=0.7778 vs prompt 8/9=0.8889, выбран `ROUTING_MODE=prompt`; выпущен `v0.3` run `2026-12-19_1352_run`, `make verify` зелёный; `smoke 10`: 3/4 — `router_*` зелёные, PII следующий шаг) |
+| 8 | specification/step-08.pdf | составлен 19.12.2026, ожидает согласования | — | **в плане** |
 
 ## Исправления шаблона
 

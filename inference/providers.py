@@ -139,6 +139,19 @@ def _classify_with_model_sync(message: str) -> str:
         return executor.submit(_worker).result()
 
 
+def _degrade_mode() -> str:
+    """Текущий режим деградации пула: ok|local_only|cloud_only|none.
+
+    Без модуля degrade или при ошибке пробы считаем штатный режим ok.
+    """
+    try:
+        from inference import degrade
+
+        return degrade.check(PROVIDERS)["mode"]
+    except Exception:  # noqa: BLE001 — диагностика не должна ломать ход
+        return "ok"
+
+
 def route_turn(trace_id: str, message: str) -> str:
     """Определить трек хода и приклеить его к провайдеру (sticky по trace_id).
 
@@ -146,6 +159,8 @@ def route_turn(trace_id: str, message: str) -> str:
     ROUTING_MODE=rule — таблица правил, ROUTING_MODE=prompt — малая модель.
     simple_read/kb/action → провайдер local, complex → cloud; если провайдера
     нужного имени нет в пуле, ход остаётся на обычном resolve().
+    Режим деградации переопределяет трек: cloud_only — всё в cloud
+    (через анонимайзер), local_only — всё в local.
     """
     mode = os.environ.get("ROUTING_MODE", "off").strip().lower()
     if mode not in ("rule", "prompt"):
@@ -162,11 +177,16 @@ def route_turn(trace_id: str, message: str) -> str:
         return ""
     if trace_id:
         TRACE_TRACKS[trace_id] = track
-        provider_name = "cloud" if track == "complex" else "local"
+        degrade_mode = _degrade_mode()
+        if degrade_mode == "cloud_only":
+            provider_name = "cloud"
+        elif degrade_mode == "local_only":
+            provider_name = "local"
+        else:
+            provider_name = "cloud" if track == "complex" else "local"
         if any(provider.name == provider_name for provider in PROVIDERS):
             TRACE_PROVIDERS[trace_id] = provider_name
     return track
-
 
 def version_of(provider: Provider) -> str:
     """Версия модельного слоя для провайдера (выпуск: из versions.json)."""
@@ -200,6 +220,14 @@ async def run(agent, run_input, *, trace_id: str = "", agent_id: str = "") -> tu
     first = resolve(trace_id, agent_id)
     candidates = [first] + \
         [provider for provider in PROVIDERS if provider is not first]
+    allowed_by_mode = {
+        "ok": {"local", "cloud"},
+        "local_only": {"local"},
+        "cloud_only": {"cloud"},
+        "none": set(),
+    }
+    allowed_names = allowed_by_mode.get(_degrade_mode(), {"local", "cloud"})
+    candidates = [provider for provider in candidates if provider.name in allowed_names]
     last_error: Exception | None = None
     for provider in candidates:
         if not provider.live():

@@ -41,16 +41,41 @@ def _sources_of(runs: list[dict]) -> list[str]:
                         found.append(hit["source"])
     return sorted(set(found))
 
+def _current_degrade_mode() -> str:
+    """Режим деградации активного пула; ok — если проверка недоступна."""
+    try:
+        from inference import degrade
+        from inference.providers import PROVIDERS
+
+        return degrade.check(PROVIDERS)["mode"]
+    except Exception:  # noqa: BLE001 — без degrade работаем как в штатном режиме
+        return "ok"
+
+
+def _with_degrade_notice(reply_text: str, degrade_mode: str, route_track: str) -> str:
+    """Дописать честное уведомление режима деградации к ответу, если оно есть."""
+    try:
+        from inference import degrade
+
+        notice = degrade.notice_for(degrade_mode, route_track)
+    except Exception:  # noqa: BLE001 — уведомление не должно ломать ход
+        return reply_text
+    if not notice:
+        return reply_text
+    return f"{reply_text}\n\n{notice}"
+
 
 async def run_turn(session: Session, message: str, emit: Emit) -> None:
     """Полный ход: guardrail → карточка/план → агенты → guardrail → ответ."""
     session.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
+    degrade_mode = _current_degrade_mode()
 
     # routing хода: трек приклеивает ход к провайдеру
+    route_track = ""
     try:
         from inference import route_turn
 
-        route_turn(session.trace_id, message)
+        route_track = route_turn(session.trace_id, message) or ""
     except Exception:  # noqa: BLE001 — routing не обязан быть настроен
         pass
 
@@ -73,13 +98,32 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         if await _handle_card(session, card, message, emit):
             return
 
+    if degrade_mode == "none":
+        await _degrade_turn(
+            session, message, emit, "preflight: оба провайдера недоступны"
+        )
+        return
+    if degrade_mode == "local_only" and route_track == "complex":
+        from inference import degrade
+
+        await emit({
+            "type": "reply",
+            "text": degrade.notice_for(degrade_mode, route_track),
+            "sources": [],
+        })
+        return
+
     try:
         # 2) план → агенты → редактор: любое падение модели — деградация,
         # не ошибка хода (исчерпан пул провайдеров и т.п.)
         plan = await _plan_of(session, message, emit)
 
         if plan.question and not plan.steps:
-            await emit({"type": "reply", "text": plan.question, "sources": []})
+            await emit({
+                "type": "reply",
+                "text": _with_degrade_notice(plan.question, degrade_mode, route_track),
+                "sources": [],
+            })
             return
 
         runs = []
@@ -96,6 +140,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         editor = build_editor(session)
         editor_run = await run_agent(editor, editor_task(message, runs), trace_id=session.trace_id)
         reply_text, sources = editor_run["report"], _sources_of(runs)
+        reply_text = _with_degrade_notice(reply_text, degrade_mode, route_track)
     except Exception as e:  # noqa: BLE001 — пул провайдеров исчерпан: деградация, не ошибка
         await _degrade_turn(session, message, emit, repr(e)[:160])
         return

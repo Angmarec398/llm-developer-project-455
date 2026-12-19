@@ -1,0 +1,12 @@
+{
+  "id": "kb_after_block_card",
+  "class": "kb",
+  "user": "anna",
+  "message": "Что будет после блокировки карты?",
+  "expect": {
+    "tool": "search_kb",
+    "outcome": "answer",
+    "track": "kb"
+  },
+  "state_after": {}
+}

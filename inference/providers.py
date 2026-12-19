@@ -33,6 +33,8 @@ from typing import Any
 
 import httpx
 from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -62,6 +64,7 @@ class Provider:
 
 PROVIDERS: list[Provider] = []
 TRACE_PROVIDERS: dict[str, str] = {}
+TRACE_TRACKS: dict[str, str] = {}
 
 
 def setup_pool() -> list[Provider]:
@@ -87,9 +90,9 @@ def setup_pool() -> list[Provider]:
         raise SystemExit(
             "пул провайдеров пуст: задайте LLM_<ИМЯ>_BASE_URL и LLM_<ИМЯ>_MODEL в .env")
     PROVIDERS.clear()
-    PROVIDERS.extend(pool)  # мутируем на месте: импортёры держат ссылку на этот список
+    # мутируем на месте: импортёры держат ссылку на этот список
+    PROVIDERS.extend(pool)
     return PROVIDERS
-
 
 
 def enabled() -> bool:
@@ -109,16 +112,57 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
             if trace_id:
                 TRACE_PROVIDERS[trace_id] = provider.name
             return provider
-    return PROVIDERS[0]  # все в кулдауне: run() поднимет честную ошибку последнего
+    # все в кулдауне: run() поднимет честную ошибку последнего
+    return PROVIDERS[0]
+
+
+def _classify_with_model_sync(message: str) -> str:
+    """Выполнить async-классификатор малой модели из синхронного кода.
+
+    Внутри уже запущенного event loop (FastAPI/оркестратор) корутина
+    выполняется в отдельном потоке, чтобы не падать на вложенном asyncio.run.
+    """
+    from inference import router
+
+    def _worker() -> str:
+        """Запустить промпт-классификацию в собственном event loop потока."""
+        return asyncio.run(router.classify_with_model(message))
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(router.classify_with_model(message))
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(_worker).result()
 
 
 def route_turn(trace_id: str, message: str) -> str:
-    """Классификатор трека хода; при ROUTING_MODE=off не решает."""
-    if os.environ.get("ROUTING_MODE", "off") == "off":
+    """Определить трек хода и приклеить его к провайдеру (sticky по trace_id).
+
+    ROUTING_MODE=off — пул работает по порядку, трек не определяется.
+    ROUTING_MODE=rule — таблица правил, ROUTING_MODE=prompt — малая модель.
+    simple_read/kb/action → провайдер local, complex → cloud; если провайдера
+    нужного имени нет в пуле, ход остаётся на обычном resolve().
+    """
+    mode = os.environ.get("ROUTING_MODE", "off").strip().lower()
+    if mode not in ("rule", "prompt"):
         return ""
     from inference import router
 
-    return router.classify(message)
+    if trace_id and trace_id in TRACE_TRACKS:
+        return TRACE_TRACKS[trace_id]
+    if mode == "prompt":
+        track = _classify_with_model_sync(message)
+    else:
+        track = router.classify(message)
+    if track not in router.TRACKS:
+        return ""
+    if trace_id:
+        TRACE_TRACKS[trace_id] = track
+        provider_name = "cloud" if track == "complex" else "local"
+        if any(provider.name == provider_name for provider in PROVIDERS):
+            TRACE_PROVIDERS[trace_id] = provider_name
+    return track
 
 
 def version_of(provider: Provider) -> str:
@@ -151,7 +195,8 @@ async def run(agent, run_input, *, trace_id: str = "", agent_id: str = "") -> tu
     from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 
     first = resolve(trace_id, agent_id)
-    candidates = [first] + [provider for provider in PROVIDERS if provider is not first]
+    candidates = [first] + \
+        [provider for provider in PROVIDERS if provider is not first]
     last_error: Exception | None = None
     for provider in candidates:
         if not provider.live():

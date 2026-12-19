@@ -1,0 +1,12 @@
+{
+  "id": "read_limit_question",
+  "class": "read",
+  "user": "anna",
+  "message": "Какой у меня лимит по карте 4417?",
+  "expect": {
+    "tool": "get_card_limits",
+    "outcome": "answer",
+    "track": "simple_read"
+  },
+  "state_after": {}
+}

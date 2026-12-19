@@ -42,7 +42,7 @@
 
 ## Чтение PDF
 
-Рабочий способ (проверен на step-01.pdf, 06.12.2026; повторно на step-06.pdf, 17.12.2026):
+Рабочий способ (проверен на step-01.pdf, 06.12.2026; повторно на step-06.pdf, 17.12.2026; на step-07.pdf, 19.12.2026):
 
 1. Инструмент `Read` PDF не читает («not readable as UTF-8»).
 2. В `.venv` установлен `pypdf` (`pip install pypdf`, уже установлен — повторно не ставить).
@@ -110,6 +110,7 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 4 | specification/step-04.pdf | составлен 12.12.2026 | docs/adr/0004-step-04-guided-adaptation.md | **завершён** 12.12.2026 (3 итерации в `runs/`, локаль 6/6, `make gate` pass, диалоги 10/11 — оговорка «счёт/счет») |
 | 5 | specification/step-05.pdf | составлен 14.12.2026 | docs/adr/0005-step-05-distillation-dataset.md | **завершён** 16.12.2026 (датасет 125 обуч. + 18 held-out, `smoke 13`: 10/10; прогон `qwen-bank` 2/6 — разбор причин в ADR-0005; baseline восстановлен, гейт pass 6/6) |
 | 6 | specification/step-06.pdf | согласован 17.12.2026 | docs/adr/0006-step-06-model-release.md | **завершён** 18.12.2026 (`release.py` TODO закрыты, `v0.1` baseline run `1156` и `v0.2` local run `1242`, `make verify` v0.2 зелёный, откат на `v0.1` и возврат на `v0.2`, `smoke 9`: 4/4; исправлен `launch_local` — загрузка `.env`) |
+| 7 | specification/step-07.pdf | составлен 19.12.2026, на согласовании | — | в работе |
 
 ## Исправления шаблона
 

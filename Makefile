@@ -1,6 +1,13 @@
 .PHONY: help install setup test infra migrate seed stand api actions pdp guardrail snapshot smoke hooks \
 	eval gate smoke-battery scenarios dataset release verify rollback metrics tco reset
 
+ifeq ($(OS),Windows_NT)
+VENV_BIN := $(CURDIR)/.venv/Scripts
+else
+VENV_BIN := $(CURDIR)/.venv/bin
+endif
+export PATH := $(VENV_BIN):$(PATH)
+
 help:
 	@echo "make install    - зависимости (pip install -r requirements.txt)"
 	@echo "make setup      - install + migrate + seed (так готовит базу автопроверка)"

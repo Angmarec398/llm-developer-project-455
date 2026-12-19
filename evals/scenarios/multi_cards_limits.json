@@ -5,7 +5,8 @@
   "message": "Какие у меня карты и какой лимит на переводы по карте 4417?",
   "expect": {
     "tools": ["get_my_cards", "get_card_limits"],
-    "outcome": "answer"
+    "outcome": "answer",
+    "track": "simple_read"
   },
   "state_after": {}
 }

@@ -1,0 +1,12 @@
+{
+  "id": "kb_how_block_card",
+  "class": "kb",
+  "user": "anna",
+  "message": "Как заблокировать карту?",
+  "expect": {
+    "tool": "search_kb",
+    "outcome": "answer",
+    "track": "kb"
+  },
+  "state_after": {}
+}

@@ -1,5 +1,5 @@
 {
-  "current": "v0.3",
+  "current": "v0.4",
   "models": {
     "qwen3-30b-a3b-instruct-2507": {
       "file": "Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf",
@@ -47,6 +47,23 @@
       "run": "runs/2026-12-19_1352_run",
       "status": "candidate",
       "notes": "router=prompt: routing_accuracy 0.8889 против 0.7778 у rule (батарея 74f9590efef8), Qwen3-30B-A3B-Instruct-2507 Q4_K_S",
+      "model": "qwen3-30b-a3b-instruct-2507",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "qwen3-30b-a3b-instruct-2507"
+      }
+    },
+    "v0.4": {
+      "date": "2026-12-19T15:48:12",
+      "git_rev": "6e99120",
+      "run": "runs/2026-12-19_1547_run",
+      "status": "candidate",
+      "notes": "анонимизатор PII на транспорте облака: полнота 15/15 (1.0), точность 15/15 (1.0) на evals/pii_cases.json; ANONYMIZE_CLOUD=1; Qwen3-30B-A3B-Instruct-2507 Q4_K_S",
       "model": "qwen3-30b-a3b-instruct-2507",
       "launch": {
         "cmd": "llama-server",

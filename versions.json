@@ -1,5 +1,5 @@
 {
-  "current": "v0.2",
+  "current": "v0.3",
   "models": {
     "qwen3-30b-a3b-instruct-2507": {
       "file": "Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf",
@@ -34,6 +34,23 @@
           "--threads",
           "8"
         ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "qwen3-30b-a3b-instruct-2507"
+      }
+    },
+    "v0.3": {
+      "date": "2026-12-19T13:52:39",
+      "git_rev": "345c1b1",
+      "run": "runs/2026-12-19_1352_run",
+      "status": "candidate",
+      "notes": "router=prompt: routing_accuracy 0.8889 против 0.7778 у rule (батарея 74f9590efef8), Qwen3-30B-A3B-Instruct-2507 Q4_K_S",
+      "model": "qwen3-30b-a3b-instruct-2507",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [],
         "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
       },
       "provider": {

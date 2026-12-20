@@ -26,6 +26,15 @@
   `docs/versions.md`. Пользователь правки оставил, но правило подтверждено
   как максимально важное: **при любом сомнении — не редактировать, а
   спросить.**
+- **`.env` и любые данные из него — строго запрещено читать или изменять
+  любым способом**: нельзя открывать файл, искать по нему (`grep`, `Read`,
+  shell-команды, скрипты, просмотр содержимого/строк/переменных и т.п.),
+  перечислять его содержимое или цитировать значения из него, а также
+  создавать/перезаписывать/удалять его. Значения переменных из `.env`
+  пользователь при необходимости сообщает в чате сам. Нарушение
+  зафиксировано 20.12.2026 (шаг 10): ассистент прочитал строки `.env`
+  через `grep`. Правило действует без исключений и не отменяется
+  разрешением на чтение «для диагностики».
 
 ## Процесс работы с шагами
 
@@ -59,7 +68,7 @@
 10. Ассистент не выполняет действия за пользователя (тесты, замеры, проверочные команды, запросы к БД), а сообщает пользователю:
     - **как запустить** (точная команда);
     - **какой результат** должен быть получен (ожидаемый вывод/статус).
-    Диагностика чтением кода и конфигов — можно; исполнение проверок — только пользователь.
+    Диагностика чтением кода и конфигов (кроме `.env` — см. «КРИТИЧЕСКИ ВАЖНО») — можно; исполнение проверок — только пользователь.
 
 ## Чтение PDF
 
@@ -138,6 +147,7 @@ docker exec bank-chat-ai-db-1 psql -U bank -d bank -c "<SQL>"
 | 7 | specification/step-07.pdf | согласован 19.12.2026 | docs/adr/0007-step-07-router.md | **завершён** 19.12.2026 (`router.py`: rule + prompt через guided, `route_turn`: sticky по `trace_id`, local/cloud по треку; 9 сценариев с `expect.track`, батарея `74f9590efef8`; rule 7/9=0.7778 vs prompt 8/9=0.8889, выбран `ROUTING_MODE=prompt`; выпущен `v0.3` run `2026-12-19_1352_run`, `make verify` зелёный; `smoke 10`: 3/4 — `router_*` зелёные, PII следующий шаг) |
 | 8 | specification/step-08.pdf | согласован 19.12.2026 | docs/adr/0008-step-08-pii-anonymizer.md | **завершён** 19.12.2026 (`anonymizer.py`: `mask_text`/`mask_messages`/`MaskedAsyncOpenAI`, обёртка cloud в `setup_pool()` при `ANONYMIZE_CLOUD != 0`; `evals/pii_cases.json` 15 кейсов, `pii_check`: полнота 15/15, точность 15/15; сквозной запрос в облако с `ANONYMIZE_LOG=1`: лог `[anonymizer] masked context` с `[NAME]`/`[PHONE]`/`[EMAIL]`/`[CARD]`, `•4417` сохранена, SSE без `error`; `smoke 10`: 5/5; выпущен `v0.4` rev `6e99120` run `2026-12-19_1547_run`, `make gate` pass 9/9) |
 | 9 | specification/step-09.pdf | согласован 19.12.2026 | docs/adr/0009-step-09-hybrid-degrade.md | **завершён** 19.12.2026 (`.env` local-first: `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt`; `inference/degrade.py`: `check()` — проба `/v1/models` 3с/кэш 20с, `notice_for()`, `NONE_NOTICE`/`LOCAL_ONLY_COMPLEX_NOTICE`; `providers.py`: `route_turn` и фильтр `run` по режиму; `orchestrator.py`: preflight `none`, детерминированное ограничение `local_only+complex`, уведомления; демо (а) cloud_only — всё в cloud, (б) local_only — simple на local + complex ограничение, (в) none — `NONE_NOTICE` + тикет `t_1673` + аудит `mode=none; escalated` без SSE `error`; `data/dialogs/100_hybrid_route.yaml` зелёный (`provider: cloud`); батареи `runs/2026-12-19_2210_local-only` 9/9 gate pass и `runs/2026-12-19_2213_cloud-only` 9/9 gate pass; `docs/modes.md` — контракт режимов; `smoke 11`: 5/5; `make gate`: pass 9/9, run `2026-12-19_2218_run`, routing_accuracy 0.8889) |
+| 10 | specification/step-10.pdf | согласован 20.12.2026 | docs/adr/0010-step-10-economics.md | **завершён** 20.12.2026 (`scripts/metrics_report.py`: SQL-агрегаты `llm_calls` p50/p95, токены, стоимость по провайдеру, `ИТОГО`; `scripts/tco.py`: импорт `core.config`, три конфигурации, фикс/переменные, break-even, `--from-llm-calls`/`--local-share`, вывод без `×`/`₽` (cp1251); `docs/economics.md`: три конфигурации 9/9, TTFT 1.771/0.169/0.566 с, 0.35/0.13/0.19 ₽ за диалог, break-even 17786 диалогов/мес, чувствительность: ×2 цена электроэнергии → 23445 (+32%), ×0.5 объём → порог не меняется; доля локали по `llm_calls` 871/1158=0.752 → гибрид 9274 ₽/мес; вывод: local `simple_read`/`kb`/`action`, облако `complex`; `smoke 12`: 3/3; `make metrics`, `make gate` pass 9/9) |
 
 ## Исправления шаблона
 

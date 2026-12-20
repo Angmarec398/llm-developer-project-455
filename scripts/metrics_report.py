@@ -28,11 +28,55 @@ def _percentile(values: list[float], p: int) -> float:
 
 
 def report(hours: int) -> None:
-    # TODO(экономика): агрегаты llm_calls за последние hours часов по провайдеру и модели.
-    # Вызовы, суммы input_tokens и output_tokens, p50 и p95 latency_ms через
-    # _percentile, стоимость по ценам LLM_CLOUD_PRICE_IN/OUT_RUB_PER_1M для облака
-    # и LLM_LOCAL_RUB_PER_1M для локали.
-    raise NotImplementedError("TODO(экономика)")
+    """Агрегаты llm_calls за последние hours часов: латентность, токены, стоимость."""
+    cloud_in_price = float(os.environ.get("LLM_CLOUD_PRICE_IN_RUB_PER_1M", "60"))
+    cloud_out_price = float(os.environ.get("LLM_CLOUD_PRICE_OUT_RUB_PER_1M", "180"))
+    local_price = float(os.environ.get("LLM_LOCAL_RUB_PER_1M", "2"))
+
+    provider_stats = db.fetchall(
+        "select provider, model, count(*) as calls,"
+        " coalesce(sum(input_tokens), 0) as input_tokens,"
+        " coalesce(sum(output_tokens), 0) as output_tokens,"
+        " array_agg(latency_ms) filter (where latency_ms is not null) as latencies"
+        " from llm_calls"
+        " where ts >= now() - (%s * interval '1 hour')"
+        " group by provider, model"
+        " order by provider, model",
+        (hours,),
+    )
+    print(f"\nllm_calls за последние {hours} ч:")
+    if not provider_stats:
+        print("  записей нет")
+        return
+    print("провайдер   модель                        вызовов     вход    выход"
+          "   p50 мс   p95 мс        ₽")
+    total_calls = 0
+    total_input_tokens = 0
+    total_output_tokens = 0
+    total_cost = 0.0
+    for stats in provider_stats:
+        provider_name = stats["provider"]
+        model_name = str(stats["model"] or "-")
+        input_tokens = int(stats["input_tokens"])
+        output_tokens = int(stats["output_tokens"])
+        latencies = [float(latency) for latency in (stats["latencies"] or [])]
+        if provider_name == "local":
+            cost = (input_tokens + output_tokens) / 1_000_000 * local_price
+        else:
+            cost = (input_tokens / 1_000_000 * cloud_in_price
+                    + output_tokens / 1_000_000 * cloud_out_price)
+        print(
+            f"{provider_name:<10} {model_name:<28} {stats['calls']:>7}"
+            f" {input_tokens:>8} {output_tokens:>8}"
+            f" {_percentile(latencies, 50):>7.0f} {_percentile(latencies, 95):>7.0f}"
+            f" {cost:>9.2f}"
+        )
+        total_calls += int(stats["calls"])
+        total_input_tokens += input_tokens
+        total_output_tokens += output_tokens
+        total_cost += cost
+    print(f"{'ИТОГО':<10} {'':<28} {total_calls:>7} {total_input_tokens:>8}"
+          f" {total_output_tokens:>8} {'':>7} {'':>7} {total_cost:>9.2f}")
 
 
 def server_metrics(base_url: str) -> None:

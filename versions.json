@@ -1,5 +1,5 @@
 {
-  "current": "v0.3",
+  "current": "v0.4",
   "models": {
     "qwen3-30b-a3b-instruct-2507": {
       "file": "Qwen3-30B-A3B-Instruct-2507-Q4_K_S.gguf",
@@ -102,6 +102,11 @@
       "date": "2026-12-20T15:47:37",
       "from": "v0.4",
       "to": "v0.3"
+    },
+    {
+      "date": "2026-12-20T15:48:59",
+      "from": "v0.3",
+      "to": "v0.4"
     }
   ]
 }

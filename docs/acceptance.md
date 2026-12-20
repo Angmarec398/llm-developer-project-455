@@ -153,6 +153,7 @@ PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe tests/smoke.py
 | `make verify` | 20.12.2026 | `scripts/check_version.py` | `sha256_matches`, `server_serves_model`, `smoke_battery 2/2`, `llm_calls_model_version v0.4 через local`, итог `выпущено v0.4 = крутится v0.4` |
 | `pii_check` + `smoke 10` | 20.12.2026 | `evals/pii_cases.json`, группа 10 | 15/15 и 15/15; 5/5 |
 | `smoke 4` (права/аудит) | 20.12.2026 | группа 4 | 24/24 |
+| Контрольный повторный `make gate` после приёмки | 20.12.2026 | `runs/2026-12-20_1622_run` (rev `d1daa38`) | 9/9, `гейт: pass`, `outcome_pass 1.0`, `tool_hit_rate 1.0`, `schema_validity 1.0`, `refusal_accuracy 1.0`, `routing_accuracy 0.8889` |
 
 ## Красные прогоны (доказательная база, не чистить)
 

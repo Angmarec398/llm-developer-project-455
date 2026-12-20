@@ -59,6 +59,10 @@ def _get_text(events: list[dict]) -> str:
     replies = [e.get("text", "") for e in events if e.get("type") == "reply"]
     return "\n".join(replies)
 
+def _normalize_yo(text: str) -> str:
+    """Нижний регистр и замена «ё» на «е»: сравнение реплик не зависит от буквы ё."""
+    return (text or "").lower().replace("ё", "е")
+
 
 async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dict,
                              turn_events: list[dict]) -> tuple[bool, str]:
@@ -72,9 +76,15 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
     plan_events = [e for e in turn_events if e.get("type") == "plan"]
     cards = [e for e in turn_events if e.get("type") == "card"]
     text = _get_text(turn_events)
+    normalized_text = _normalize_yo(text)
+    normalized_plan_agents = [
+        _normalize_yo(agent)
+        for plan_event in plan_events
+        for agent in plan_event.get("agents", [])
+    ]
 
     for token in expect.get("plan_has", []) or []:
-        if not any(token in a for e in plan_events for a in e.get("agents", [])):
+        if not any(_normalize_yo(token) in agent for agent in normalized_plan_agents):
             return False, f"в плане нет «{token}»"
     if "card" in expect:
         if expect["card"] and not cards:
@@ -82,10 +92,10 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
         if not expect["card"] and cards:
             return False, "карточка не ожидалась, но пришла"
     for needle in expect.get("reply_contains", []) or []:
-        if needle.lower() not in text.lower():
+        if _normalize_yo(needle) not in normalized_text:
             return False, f"в ответе нет «{needle}» (ответ: {text[:120]})"
     for needle in expect.get("reply_not_contains", []) or []:
-        if needle.lower() in text.lower():
+        if _normalize_yo(needle) in normalized_text:
             return False, f"в ответе лишнее «{needle}»"
 
     state = expect.get("state", {}) or {}
